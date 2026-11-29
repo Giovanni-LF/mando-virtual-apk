@@ -211,23 +211,25 @@ jobs:
           python3 - <<'PY'
           import pathlib
           p = pathlib.Path('android/app/build.gradle.kts'); s = p.read_text()
-          if 'signingConfigs' not in s:
-              signing = '''
-          signingConfigs {
-              create("release") {
-                  storeFile = file("upload-keystore.jks")
-                  storePassword = System.getenv("KEYSTORE_PASSWORD")
-                  keyAlias = System.getenv("KEY_ALIAS")
-                  keyPassword = System.getenv("KEY_PASSWORD")
-              }
+          release_cfg = '''
+          create("release") {
+              storeFile = file("upload-keystore.jks")
+              storePassword = System.getenv("KEYSTORE_PASSWORD")
+              keyAlias = System.getenv("KEY_ALIAS")
+              keyPassword = System.getenv("KEY_PASSWORD")
           }
           '''
-              s = s.replace('buildTypes {', signing + '\n    buildTypes {', 1)
-          if 'signingConfig = signingConfigs.getByName("debug")' in s:
-              s = s.replace('signingConfig = signingConfigs.getByName("debug")',
-                            'signingConfig = signingConfigs.getByName("release")', 1)
-          else:
-              s = s.replace('release {', 'release {\n            signingConfig = signingConfigs.getByName("release")', 1)
+          if 'create("release")' not in s:
+              if 'signingConfigs {' in s:
+                  s = s.replace('signingConfigs {', 'signingConfigs {' + release_cfg, 1)
+              else:
+                  s = s.replace('buildTypes {',
+                                'signingConfigs {' + release_cfg + '}\n    buildTypes {', 1)
+          s = s.replace('signingConfig = signingConfigs.getByName("debug")',
+                        'signingConfig = signingConfigs.getByName("release")', 1)
+          if 'signingConfig = signingConfigs.getByName("release")' not in s:
+              s = s.replace('release {',
+                            'release {\n            signingConfig = signingConfigs.getByName("release")', 1)
           p.write_text(s)
           print('firma configurada')
           PY
