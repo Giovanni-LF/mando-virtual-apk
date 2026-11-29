@@ -140,6 +140,8 @@ En ⚙️ → **Preset de juego** hay cuatro ajustes listos para usar que aplica
 
 Cualquier ajuste manual (bloqueo, skin o pedales) cambia el preset a *Personalizada*. Los detalles y la justificación están en `docs/game-configs.md`.
 
+El volante tiene **retorno al centro** configurables en ⚙️ → *Bloqueo del volante*: al soltar el dedo, el ángulo vuelve a 0 con una transición suave, como un volante real. El giro dibujado se limita a ±135° para que los radios no queden verticales; los grados reales según el bloqueo se muestran en el centro.
+
 ### Datos del HUD
 
 - **Marcha:** contador local (`R`, `0`–`6`) derivado de las pulsaciones de `+`/`−`. El protocolo no transmite la marcha del juego, así que no se sincroniza con cambios automáticos del juego.
@@ -195,7 +197,7 @@ En el perfil Volante: `lx` = volante, `ly` = acelerador, `rx` = freno, `ry` = em
 La app consulta `version.json` desde este repositorio al arrancar. Si hay una versión nueva muestra un banner con dos acciones:
 
 - **Ver descarga:** abre la página de releases con el canal nativo `openUrl`.
-- **Instalar:** descarga el APK desde `apk_url` y lanza el instalador del sistema con `FileProvider` (canal nativo `downloadAndInstall`). Necesita internet en el móvil y permiso de instalación.
+- **Instalar:** descarga el APK desde `apk_url` y lanza el instalador del sistema con `FileProvider` (canal nativo `downloadAndInstall`). Necesita internet en el móvil y permiso de instalación. Mientras descarga se muestra una **notificación de Android con el porcentaje de progreso** (canal `Actualizaciones`; en Android 13+ se solicita permiso de notificaciones); el hash SHA‑256 se comprueba antes de abrir el instalador.
 
 El workflow publica los APK en la release `v0.5.0` mediante `softprops/action-gh-release`, por lo que la URL de descarga es estable. Para publicar una versión nueva:
 
