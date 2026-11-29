@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-const String kAppVersion = '0.5.3';
+const String kAppVersion = '0.5.4';
 const String kUpdateUrl =
     'https://raw.githubusercontent.com/Giovanni-LF/mando-virtual-apk/main/version.json';
 const MethodChannel kUpdaterChannel = MethodChannel('mando_virtual/updater');
@@ -275,7 +275,13 @@ class _MandoHomeState extends State<MandoHome> {
     '1': 'Volante',
     '2': 'Yoke',
     '3': 'Teclado/Ratón',
+    '4': 'Volante/Mando (gatillos)',
+    '5': 'Volante/Mando (sticks)',
   };
+
+  /// Perfiles que usan la pantalla de carreras.
+  bool _isWheelProfile(String profile) =>
+      profile == '1' || profile == '4' || profile == '5';
 
   static const Map<String, String> _templateOptions = <String, String>{
     'xbox': 'Mando',
@@ -622,7 +628,7 @@ class _MandoHomeState extends State<MandoHome> {
         if (msg['cmd'] == 'set_profile' && msg['profile_id'] != null) {
           final newProfile = msg['profile_id'].toString();
           setState(() => _profile = newProfile);
-          if (newProfile != '1') _stopGyro(log: false);
+          if (!_isWheelProfile(newProfile)) _stopGyro(log: false);
           _logLine('Perfil cambiado desde el panel: $newProfile');
         }
       } catch (_) {}
@@ -670,7 +676,7 @@ class _MandoHomeState extends State<MandoHome> {
 
   void _changeProfile(String value) {
     setState(() => _profile = value);
-    if (value != '1') _stopGyro(log: false);
+    if (!_isWheelProfile(value)) _stopGyro(log: false);
     if (_connected) _sendProfile();
   }
 
@@ -686,7 +692,7 @@ class _MandoHomeState extends State<MandoHome> {
       _controlScale = scale;
       if (profile != null) _profile = profile;
     });
-    if (profile != null && profile != '1') _stopGyro(log: false);
+    if (profile != null && !_isWheelProfile(profile)) _stopGyro(log: false);
     if (_connected) _sendProfile();
     _logLine('Plantilla: $id');
   }
@@ -721,7 +727,7 @@ class _MandoHomeState extends State<MandoHome> {
 
   @override
   Widget build(BuildContext context) {
-    final racing = _connected && _profile == '1';
+    final racing = _connected && _isWheelProfile(_profile);
     _syncRacingUi(racing);
 
     if (racing) return _buildRacingScaffold();
@@ -1205,7 +1211,7 @@ class _MandoHomeState extends State<MandoHome> {
             ),
           ),
           const SizedBox(height: 3),
-          Text('MARCHA',
+          Text(_profile == '1' ? 'MARCHA' : 'MANDO',
               style: TextStyle(
                   color: _skinPreset.muted.withValues(alpha: 0.7),
                   fontFamily: _skinPreset.fontFamily,
@@ -1251,6 +1257,8 @@ class _MandoHomeState extends State<MandoHome> {
                   'Plantilla', _template, _templateOptions, _applyTemplate),
               const SizedBox(height: 16),
               _buildGamePresetSelector(),
+              const SizedBox(height: 12),
+              _buildControllerModeSelector(),
               const SizedBox(height: 12),
               _buildSkinSelector(),
               const SizedBox(height: 12),
@@ -1305,6 +1313,48 @@ class _MandoHomeState extends State<MandoHome> {
                 style: const TextStyle(fontSize: 11, color: Colors.white70),
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildControllerModeSelector() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: const [
+                Icon(Icons.sports_esports, color: Color(0xFF00E5FF)),
+                SizedBox(width: 8),
+                Text('Modo mando',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+              ],
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Para juegos que no reconocen un volante: el PC verá un mando Xbox.',
+              style: TextStyle(fontSize: 11, color: Colors.white70),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final entry in <String, String>{
+                  '1': 'Volante',
+                  '4': 'Gatillos (RT/LT)',
+                  '5': 'Sticks (Der.)',
+                }.entries)
+                  ChoiceChip(
+                    label: Text(entry.value),
+                    selected: _profile == entry.key,
+                    onSelected: (_) => _changeProfile(entry.key),
+                  ),
+              ],
+            ),
           ],
         ),
       ),
