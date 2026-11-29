@@ -140,6 +140,17 @@ En ⚙️ → **Preset de juego** hay cuatro ajustes listos para usar que aplica
 
 Cualquier ajuste manual (bloqueo, skin o pedales) cambia el preset a *Personalizada*. Los detalles y la justificación están en `docs/game-configs.md`.
 
+### Modo mando (juegos sin soporte de volante)
+
+En ⚙️ → **Modo mando** puedes elegir *Volante*, *Gatillos (RT/LT)* o *Sticks (Der.)*. Las dos últimas opciones envían el perfil 4 o 5 y mantienen la pantalla de carreras, pero el PC recibe un **mando Xbox 360**:
+
+| Perfil | Dirección | Gas | Freno |
+|--------|-----------|-----|-------|
+| 4 – Gatillos | stick izq. X | RT | LT |
+| 5 – Sticks | stick izq. X | eje `ABS_RY` | eje `ABS_RX` |
+
+El HUD sigue igual; la etiqueta del indicador de marcha cambia a `MANDO`. Estos perfiles también aparecen en `/admin`.
+
 El volante tiene **retorno al centro** configurables en ⚙️ → *Bloqueo del volante*: al soltar el dedo, el ángulo vuelve a 0 con una transición suave, como un volante real. El giro dibujado se limita a ±135° para que los radios no queden verticales; los grados reales según el bloqueo se muestran en el centro.
 
 ### Datos del HUD
