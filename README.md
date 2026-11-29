@@ -206,6 +206,14 @@ El workflow publica los APK en la release `v0.5.0` mediante `softprops/action-gh
 
 El panel `/admin` del PC usa el mismo `version.json` y muestra el comando `bash scripts/update.sh` para actualizar el servidor.
 
+### Firma, versionCode e integridad
+
+- La keystore de firma se guarda como secretos de GitHub (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`), nunca en el repo. Es PKCS12: contraseña de clave = contraseña de almacén.
+- El workflow parchea el `build.gradle.kts` generado con `signingConfigs.release` y usa `apksigner verify --print-certs` para imprimir la huella `4194774f99e7e764ada616dc9ca1939bbb1bbabbdd55965b495ea9e14795e334` en cada build.
+- El `versionCode` es `git rev-list --count HEAD` (monótono); el `versionName` se lee de `version.json`. El tag de la release se deriva del mismo archivo.
+- Tras compilar, el CI calcula el SHA‑256 del APK arm64, lo escribe en `version.json` y hace commit con `[skip ci]` para no disparar otro build. El canal `downloadAndInstall` compara ese hash antes de instalar.
+- Si se pierde o rota la keystore, los usuarios tendrán que desinstalar e instalar de nuevo: no hay forma de conservar la firma anterior.
+
 ## Solución de problemas
 
 | Síntoma | Solución |
