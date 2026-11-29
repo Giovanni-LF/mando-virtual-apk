@@ -156,6 +156,12 @@ class _MandoHomeState extends State<MandoHome> {
   SkinId _skin = SkinId.carbon;
   PedalLayout _pedalLayout = PedalLayout.three;
 
+  /// Ángulo de bloqueo del volante (grados a cada lado del centro).
+  /// 900° = ±450°, típico en sim racing.
+  double _wheelLock = 900;
+  static const List<double> kWheelLockPresets = <double>[270, 360, 540, 720, 900];
+
+
   /// Botones del salpicadero que quedan activos (intermitentes, luces…).
   int _latchedButtons = 0;
 
@@ -837,13 +843,17 @@ class _MandoHomeState extends State<MandoHome> {
             width: size,
             height: size,
             child: CustomPaint(
-              painter: _WheelPainter(value: _wheelValue, skin: _skin),
+              painter: _WheelPainter(
+                value: _wheelValue,
+                skin: _skin,
+                lock: _wheelLock,
+              ),
             ),
           ),
         ),
         IgnorePointer(
           child: Text(
-            '${(_wheelValue * 180).round()}°',
+            '${(_wheelValue * _wheelLock / 2).round()}°',
             style: TextStyle(
               color: _skinPreset.muted,
               fontFamily: _skinPreset.fontFamily,
@@ -1051,6 +1061,8 @@ class _MandoHomeState extends State<MandoHome> {
               const SizedBox(height: 16),
               _buildSkinSelector(),
               const SizedBox(height: 12),
+              _buildWheelLockSelector(),
+              const SizedBox(height: 12),
               _buildPedalLayoutSelector(),
               const SizedBox(height: 16),
               _buildGyroSettings(),
@@ -1116,7 +1128,11 @@ class _MandoHomeState extends State<MandoHome> {
               width: 30,
               height: 30,
               child: CustomPaint(
-                painter: _WheelPainter(value: 0.35, skin: preset.id),
+                painter: _WheelPainter(
+                  value: 0.35,
+                  skin: preset.id,
+                  lock: 540,
+                ),
               ),
             ),
             const SizedBox(width: 6),
@@ -1127,6 +1143,55 @@ class _MandoHomeState extends State<MandoHome> {
                 fontFamily: preset.fontFamily,
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWheelLockSelector() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: const [
+                Icon(Icons.rotate_90_degrees_ccw, color: Color(0xFF00E5FF)),
+                SizedBox(width: 8),
+                Text('Bloqueo del volante',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final degrees in kWheelLockPresets)
+                  ChoiceChip(
+                    label: Text('${degrees.round()}°'),
+                    selected: _wheelLock == degrees,
+                    onSelected: (_) => setState(() => _wheelLock = degrees),
+                  ),
+              ],
+            ),
+            _buildSlider(
+              'Personalizado',
+              _wheelLock,
+              180,
+              1080,
+              30,
+              '${_wheelLock.round()}°',
+              (v) => setState(() => _wheelLock = v),
+            ),
+            Text(
+              'Giro máximo: ±${(_wheelLock / 2).round()}°',
+              style: TextStyle(
+                fontSize: 11,
+                color: _skinPreset.muted.withValues(alpha: 0.7),
               ),
             ),
           ],
@@ -2150,10 +2215,17 @@ class _PedalScalePainter extends CustomPainter {
 
 /// Volante dibujado con Canvas: aro carbono, glow, arco, escala y cubo.
 class _WheelPainter extends CustomPainter {
-  const _WheelPainter({required this.value, required this.skin});
+  const _WheelPainter({
+    required this.value,
+    required this.skin,
+    required this.lock,
+  });
 
   final double value;
   final SkinId skin;
+
+  /// Bloqueo total en grados (por ejemplo 900 = ±450°).
+  final double lock;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2275,7 +2347,8 @@ class _WheelPainter extends CustomPainter {
             : [0.0, math.pi, math.pi / 2];
     canvas.save();
     canvas.translate(center.dx, center.dy);
-    canvas.rotate(value * math.pi * 0.75);
+    // Giro real del aro según el bloqueo configurado (900° => ±450°).
+    canvas.rotate(value * (lock / 2) * math.pi / 180);
     final spoke = Paint()
       ..color = s.muted
       ..strokeWidth = radius * (arcade ? 0.08 : 0.06)
@@ -2309,5 +2382,6 @@ class _WheelPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_WheelPainter old) => old.value != value || old.skin != skin;
+  bool shouldRepaint(_WheelPainter old) =>
+      old.value != value || old.skin != skin || old.lock != lock;
 }
