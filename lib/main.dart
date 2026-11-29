@@ -8,6 +8,11 @@ import 'package:flutter/services.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+const String kAppVersion = '0.5.0';
+const String kUpdateUrl =
+    'https://raw.githubusercontent.com/Giovanni-LF/mando-virtual-apk/main/version.json';
+const MethodChannel kUpdaterChannel = MethodChannel('mando_virtual/updater');
+
 /// Skins visuales disponibles para el modo carreras.
 enum SkinId { carbon, hitech, arcade, retro }
 
@@ -222,6 +227,11 @@ class _MandoHomeState extends State<MandoHome> {
   static const List<double> kWheelLockPresets = <double>[270, 360, 540, 720, 900];
   String _gamePreset = 'custom';
 
+  // Actualizaciones
+  Map<String, dynamic>? _updateInfo;
+  bool _updateChecking = false;
+  bool _downloading = false;
+
 
   /// Botones del salpicadero que quedan activos (intermitentes, luces…).
   int _latchedButtons = 0;
@@ -274,6 +284,76 @@ class _MandoHomeState extends State<MandoHome> {
   double get _wheelValue => _gyro ? _gyroSmoothed : _lx;
 
   SkinPreset get _skinPreset => skinOf(_skin);
+
+  int _compareVersions(String a, String b) {
+    final pa = a.replaceFirst(RegExp(r'^v'), '').split('.').map(int.tryParse);
+    final pb = b.replaceFirst(RegExp(r'^v'), '').split('.').map(int.tryParse);
+    final la = pa.toList();
+    final lb = pb.toList();
+    for (var i = 0; i < 3; i++) {
+      final x = i < la.length ? (la[i] ?? 0) : 0;
+      final y = i < lb.length ? (lb[i] ?? 0) : 0;
+      if (x != y) return x > y ? 1 : -1;
+    }
+    return 0;
+  }
+
+  Future<void> _checkUpdate() async {
+    if (_updateChecking) return;
+    _updateChecking = true;
+    final client = HttpClient();
+    try {
+      final req = await client.getUrl(Uri.parse(kUpdateUrl));
+      req.headers.set('Cache-Control', 'no-cache');
+      final resp = await req.close();
+      if (resp.statusCode == 200) {
+        final body = await utf8.decoder.bind(resp).join();
+        final data = jsonDecode(body) as Map<String, dynamic>;
+        final latest = (data['version'] ?? '').toString();
+        if (_compareVersions(latest, kAppVersion) > 0 && mounted) {
+          setState(() => _updateInfo = data);
+        }
+      }
+    } catch (_) {
+      // Sin internet: no molestar.
+    } finally {
+      client.close();
+      _updateChecking = false;
+    }
+  }
+
+  Future<void> _openRelease() async {
+    final url = (_updateInfo?['release_url'] ?? '').toString();
+    if (url.isEmpty) return;
+    try {
+      await kUpdaterChannel.invokeMethod('openUrl', <String, dynamic>{'url': url});
+    } catch (_) {}
+  }
+
+  Future<void> _installUpdate() async {
+    final url = (_updateInfo?['apk_url'] ?? '').toString();
+    if (url.isEmpty) return;
+    setState(() => _downloading = true);
+    try {
+      final ok = await kUpdaterChannel.invokeMethod<bool>(
+        'downloadAndInstall',
+        <String, dynamic>{'url': url},
+      );
+      if (mounted && ok == false) {
+        _logLine('No se pudo iniciar la instalación');
+      }
+    } catch (e) {
+      if (mounted) _logLine('Error al actualizar: $e');
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _checkUpdate();
+  }
 
   @override
   void dispose() {
@@ -662,6 +742,7 @@ class _MandoHomeState extends State<MandoHome> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
+              if (_updateInfo != null) _buildUpdateBanner(),
               if (!_connected) _buildConnectCard(),
               if (_connected) _buildConnectedControls(),
               const SizedBox(height: 10),
@@ -1128,6 +1209,7 @@ class _MandoHomeState extends State<MandoHome> {
               const Text('Ajustes',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
               const SizedBox(height: 12),
+              if (_updateInfo != null) _buildUpdateBanner(),
               _buildDropdown('Perfil', _profile, _profileOptions, _changeProfile),
               const SizedBox(height: 8),
               _buildDropdown(
@@ -1426,6 +1508,64 @@ class _MandoHomeState extends State<MandoHome> {
             const SizedBox(height: 4),
             Text('Ángulo: ${(_wheelValue * 180).round()}°',
                 style: const TextStyle(fontSize: 12, color: Colors.grey)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUpdateBanner() {
+    final info = _updateInfo!;
+    final version = (info['version'] ?? '').toString();
+    final notes = (info['notes'] ?? '').toString();
+    return Card(
+      color: Colors.blue.shade900.withValues(alpha: 0.35),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.system_update, color: Color(0xFF00E5FF)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Versión $version disponible',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
+                ),
+              ],
+            ),
+            if (notes.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(notes,
+                  style: const TextStyle(fontSize: 12, color: Colors.white70)),
+            ],
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _openRelease,
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: const Text('Ver descarga'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _downloading ? null : _installUpdate,
+                    icon: Icon(_downloading
+                        ? Icons.hourglass_top
+                        : Icons.download,
+                        size: 16),
+                    label: Text(_downloading ? 'Descargando…' : 'Instalar'),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
