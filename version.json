@@ -1,6 +1,6 @@
 {
-  "version": "0.5.1",
-  "notes": "APK firmado con clave fija, versionCode automático y verificación SHA-256. Desinstala la versión anterior antes de instalar.",
+  "version": "0.5.2",
+  "notes": "Corregido el ángulo visual del volante: los radios se mantienen horizontales y los grados reales se muestran en el centro.",
   "update_command": "bash scripts/update.sh",
   "release_url": "https://github.com/Giovanni-LF/mando-virtual-apk/releases",
   "apk_url": "https://github.com/Giovanni-LF/mando-virtual-apk/releases/latest/download/app-arm64-v8a-release.apk",

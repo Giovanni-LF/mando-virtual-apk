@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-const String kAppVersion = '0.5.1';
+const String kAppVersion = '0.5.2';
 const String kUpdateUrl =
     'https://raw.githubusercontent.com/Giovanni-LF/mando-virtual-apk/main/version.json';
 const MethodChannel kUpdaterChannel = MethodChannel('mando_virtual/updater');
