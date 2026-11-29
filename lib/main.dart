@@ -99,6 +99,66 @@ const List<SkinPreset> kSkins = <SkinPreset>[
 
 SkinPreset skinOf(SkinId id) => kSkins.firstWhere((s) => s.id == id);
 
+/// Valores iniciales recomendados según el tipo de juego.
+class GamePreset {
+  const GamePreset({
+    required this.id,
+    required this.name,
+    required this.detail,
+    required this.lock,
+    required this.layout,
+    required this.skin,
+    required this.gyroRange,
+  });
+
+  final String id;
+  final String name;
+  final String detail;
+  final double lock;
+  final PedalLayout layout;
+  final SkinId skin;
+  final double gyroRange;
+}
+
+const List<GamePreset> kGamePresets = <GamePreset>[
+  GamePreset(
+    id: 'arcade',
+    name: 'Arcade / CMR2',
+    detail: 'Juegos DirectInput antiguos y arcade: 270°, 2 pedales.',
+    lock: 270,
+    layout: PedalLayout.two,
+    skin: SkinId.arcade,
+    gyroRange: 40,
+  ),
+  GamePreset(
+    id: 'rally',
+    name: 'Rally clásico',
+    detail: 'Richard Burns Rally, Stunt Rally: 540°, 3 pedales.',
+    lock: 540,
+    layout: PedalLayout.three,
+    skin: SkinId.carbon,
+    gyroRange: 30,
+  ),
+  GamePreset(
+    id: 'sim',
+    name: 'Sim / camiones',
+    detail: 'ETS2, ATS, Assetto Corsa, rFactor: 900°, 3 pedales.',
+    lock: 900,
+    layout: PedalLayout.three,
+    skin: SkinId.hitech,
+    gyroRange: 30,
+  ),
+  GamePreset(
+    id: 'drift',
+    name: 'Drift',
+    detail: 'VDrift y derivados: 360°, 2 pedales, giro más directo.',
+    lock: 360,
+    layout: PedalLayout.two,
+    skin: SkinId.retro,
+    gyroRange: 45,
+  ),
+];
+
 void main() {
   runApp(const MandoApp());
 }
@@ -160,6 +220,7 @@ class _MandoHomeState extends State<MandoHome> {
   /// 900° = ±450°, típico en sim racing.
   double _wheelLock = 900;
   static const List<double> kWheelLockPresets = <double>[270, 360, 540, 720, 900];
+  String _gamePreset = 'custom';
 
 
   /// Botones del salpicadero que quedan activos (intermitentes, luces…).
@@ -540,6 +601,19 @@ class _MandoHomeState extends State<MandoHome> {
     if (profile != null && profile != '1') _stopGyro(log: false);
     if (_connected) _sendProfile();
     _logLine('Plantilla: $id');
+  }
+
+  void _applyGamePreset(GamePreset preset) {
+    setState(() {
+      _gamePreset = preset.id;
+      _wheelLock = preset.lock;
+      _pedalLayout = preset.layout;
+      _skin = preset.skin;
+      _gyroRange = preset.gyroRange;
+      _profile = '1';
+    });
+    if (_connected) _sendProfile();
+    _logLine('Preset: ${preset.name} (${preset.lock.round()}°)');
   }
 
   void _syncRacingUi(bool racing) {
@@ -1059,6 +1133,8 @@ class _MandoHomeState extends State<MandoHome> {
               _buildDropdown(
                   'Plantilla', _template, _templateOptions, _applyTemplate),
               const SizedBox(height: 16),
+              _buildGamePresetSelector(),
+              const SizedBox(height: 12),
               _buildSkinSelector(),
               const SizedBox(height: 12),
               _buildWheelLockSelector(),
@@ -1072,6 +1148,47 @@ class _MandoHomeState extends State<MandoHome> {
               _buildLogCard(),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGamePresetSelector() {
+    final selected = kGamePresets.where((p) => p.id == _gamePreset).toList();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: const [
+                Icon(Icons.sports_esports, color: Color(0xFF00E5FF)),
+                SizedBox(width: 8),
+                Text('Preset de juego',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final preset in kGamePresets)
+                  ChoiceChip(
+                    label: Text(preset.name),
+                    selected: _gamePreset == preset.id,
+                    onSelected: (_) => _applyGamePreset(preset),
+                  ),
+              ],
+            ),
+            if (selected.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                selected.first.detail,
+                style: const TextStyle(fontSize: 11, color: Colors.white70),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -1107,7 +1224,10 @@ class _MandoHomeState extends State<MandoHome> {
   Widget _skinChip(SkinPreset preset) {
     final active = preset.id == _skin;
     return GestureDetector(
-      onTap: () => setState(() => _skin = preset.id),
+      onTap: () => setState(() {
+            _skin = preset.id;
+            _gamePreset = 'custom';
+          }),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
@@ -1174,7 +1294,10 @@ class _MandoHomeState extends State<MandoHome> {
                   ChoiceChip(
                     label: Text('${degrees.round()}°'),
                     selected: _wheelLock == degrees,
-                    onSelected: (_) => setState(() => _wheelLock = degrees),
+                    onSelected: (_) => setState(() {
+                          _wheelLock = degrees;
+                          _gamePreset = 'custom';
+                        }),
                   ),
               ],
             ),
@@ -1185,7 +1308,10 @@ class _MandoHomeState extends State<MandoHome> {
               1080,
               30,
               '${_wheelLock.round()}°',
-              (v) => setState(() => _wheelLock = v),
+              (v) => setState(() {
+                    _wheelLock = v;
+                    _gamePreset = 'custom';
+                  }),
             ),
             Text(
               'Giro máximo: ±${(_wheelLock / 2).round()}°',
@@ -1227,8 +1353,10 @@ class _MandoHomeState extends State<MandoHome> {
                   ChoiceChip(
                     label: Text(entry.value),
                     selected: _pedalLayout == entry.key,
-                    onSelected: (_) =>
-                        setState(() => _pedalLayout = entry.key),
+                    onSelected: (_) => setState(() {
+                          _pedalLayout = entry.key;
+                          _gamePreset = 'custom';
+                        }),
                   ),
               ],
             ),

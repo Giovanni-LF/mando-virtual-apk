@@ -127,6 +127,19 @@ Al conectar con el **perfil Volante** (`1`), la app entra en pantalla apaisada i
 
 Estética neón + carbono: fondo con degradado radial, textura diagonal y rejilla; aro con glow, arco de giro con marcas y zonas rojas; pedales con relleno y reglón de escala.
 
+### Presets de juego
+
+En ⚙️ → **Preset de juego** hay cuatro ajustes listos para usar que aplican a la vez bloqueo del volante, pedales, skin y rango del giroscopio:
+
+| Preset | Juegos | Bloqueo | Pedales |
+|--------|--------|---------|---------|
+| Arcade / CMR2 | Colin McRae Rally 2.0, TORCS | 270° | 2 |
+| Rally clásico | Richard Burns Rally, Stunt Rally | 540° | 3 |
+| Sim / camiones | ETS2, ATS, Assetto Corsa, rFactor | 900° | 3 |
+| Drift | VDrift y derivados | 360° | 2 |
+
+Cualquier ajuste manual (bloqueo, skin o pedales) cambia el preset a *Personalizada*. Los detalles y la justificación están en `docs/game-configs.md`.
+
 ### Datos del HUD
 
 - **Marcha:** contador local (`R`, `0`–`6`) derivado de las pulsaciones de `+`/`−`. El protocolo no transmite la marcha del juego, así que no se sincroniza con cambios automáticos del juego.
