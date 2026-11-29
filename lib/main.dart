@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-const String kAppVersion = '0.5.2';
+const String kAppVersion = '0.5.3';
 const String kUpdateUrl =
     'https://raw.githubusercontent.com/Giovanni-LF/mando-virtual-apk/main/version.json';
 const MethodChannel kUpdaterChannel = MethodChannel('mando_virtual/updater');
@@ -226,6 +226,10 @@ class _MandoHomeState extends State<MandoHome> {
   /// 900° = ±450°, típico en sim racing.
   double _wheelLock = 900;
   static const List<double> kWheelLockPresets = <double>[270, 360, 540, 720, 900];
+
+  /// El volante vuelve solo al centro al soltarlo (como un volante real).
+  bool _wheelSpringBack = true;
+  Timer? _wheelSpringTimer;
   String _gamePreset = 'custom';
 
   // Actualizaciones
@@ -360,6 +364,7 @@ class _MandoHomeState extends State<MandoHome> {
   @override
   void dispose() {
     _ticker?.cancel();
+    _wheelSpringTimer?.cancel();
     _ppsTimer?.cancel();
     _accelSub?.cancel();
     _serverSub?.cancel();
@@ -499,6 +504,7 @@ class _MandoHomeState extends State<MandoHome> {
 
     _gyroReady = false;
     _gyroSmoothed = 0;
+    _cancelWheelSpringBack();
 
     _accelSub = accelerometerEventStream().listen((AccelerometerEvent e) {
       if (!_gyro) return;
@@ -974,6 +980,26 @@ class _MandoHomeState extends State<MandoHome> {
     });
   }
 
+  void _cancelWheelSpringBack() {
+    _wheelSpringTimer?.cancel();
+    _wheelSpringTimer = null;
+  }
+
+  void _startWheelSpringBack() {
+    if (!_wheelSpringBack || _gyro) return;
+    _cancelWheelSpringBack();
+    final start = _lx;
+    if (start.abs() < 0.001) return;
+    var step = 0;
+    const steps = 14;
+    _wheelSpringTimer = Timer.periodic(const Duration(milliseconds: 20), (t) {
+      step++;
+      final v = start * (1 - step / steps);
+      if (mounted) setState(() => _lx = v.abs() < 0.002 ? 0 : v);
+      if (step >= steps) _cancelWheelSpringBack();
+    });
+  }
+
   Widget _buildTouchWheel(double size) {
     return Stack(
       alignment: Alignment.center,
@@ -981,6 +1007,7 @@ class _MandoHomeState extends State<MandoHome> {
         Listener(
           onPointerDown: (e) {
             if (_gyro) return;
+            _cancelWheelSpringBack();
             _wheelPointer = e.pointer;
             _wheelStartX = e.localPosition.dx;
             _wheelStartValue = _lx;
@@ -991,10 +1018,16 @@ class _MandoHomeState extends State<MandoHome> {
             _setAxis('lx', _clamp(_wheelStartValue + dx / (size * 0.32), -1, 1));
           },
           onPointerUp: (e) {
-            if (e.pointer == _wheelPointer) _wheelPointer = null;
+            if (e.pointer == _wheelPointer) {
+              _wheelPointer = null;
+              _startWheelSpringBack();
+            }
           },
           onPointerCancel: (e) {
-            if (e.pointer == _wheelPointer) _wheelPointer = null;
+            if (e.pointer == _wheelPointer) {
+              _wheelPointer = null;
+              _startWheelSpringBack();
+            }
           },
           child: SizedBox(
             width: size,
@@ -1368,6 +1401,19 @@ class _MandoHomeState extends State<MandoHome> {
                 SizedBox(width: 8),
                 Text('Bloqueo del volante',
                     style: TextStyle(fontWeight: FontWeight.bold)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('Retorno al centro',
+                      style: TextStyle(fontSize: 12)),
+                ),
+                Switch(
+                  value: _wheelSpringBack,
+                  onChanged: (v) => setState(() => _wheelSpringBack = v),
+                ),
               ],
             ),
             const SizedBox(height: 8),
