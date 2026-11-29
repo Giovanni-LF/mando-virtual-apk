@@ -4,5 +4,5 @@
   "update_command": "bash scripts/update.sh",
   "release_url": "https://github.com/Giovanni-LF/mando-virtual-apk/releases",
   "apk_url": "https://github.com/Giovanni-LF/mando-virtual-apk/releases/latest/download/app-arm64-v8a-release.apk",
-  "sha256": "6fbf0a6d36547d176f1b8918f763e98e62ff615a7d40c56faedf706d96e91457"
+  "sha256": "978a2071a8fb2e7caecca0a5c2181d856122c65d4f2a48f7abfe3745bf543b8b"
 }
