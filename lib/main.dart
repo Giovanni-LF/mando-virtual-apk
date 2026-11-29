@@ -11,6 +11,9 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 /// Skins visuales disponibles para el modo carreras.
 enum SkinId { carbon, hitech, arcade, retro }
 
+/// Disposición de pedales (idea de WheelDeck).
+enum PedalLayout { three, two, inverted }
+
 class SkinPreset {
   const SkinPreset({
     required this.id,
@@ -151,6 +154,10 @@ class _MandoHomeState extends State<MandoHome> {
   double _controlScale = 1.0;
   bool _racingUi = false;
   SkinId _skin = SkinId.carbon;
+  PedalLayout _pedalLayout = PedalLayout.three;
+
+  /// Botones del salpicadero que quedan activos (intermitentes, luces…).
+  int _latchedButtons = 0;
 
   int _seq = 0;
   int _buttons = 0;
@@ -323,7 +330,16 @@ class _MandoHomeState extends State<MandoHome> {
       _gyroReady = false;
       _gyroSmoothed = 0;
     });
+    HapticFeedback.mediumImpact();
     _logLine('Giroscopio centrado');
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Volante centrado'),
+          duration: Duration(milliseconds: 900),
+        ),
+      );
+    }
   }
 
   void _toggleGyro() {
@@ -424,6 +440,7 @@ class _MandoHomeState extends State<MandoHome> {
     _ppsTimer = null;
     _pps = 0;
     _packetsSent = 0;
+    _latchedButtons = 0;
     _stopGyro(log: false);
     _serverSub?.cancel();
     _serverSub = null;
@@ -483,7 +500,7 @@ class _MandoHomeState extends State<MandoHome> {
     data.setUint8(3, 0x50);
     data.setUint32(4, _seq++ & 0xffffffff, Endian.little);
     data.setUint8(8, 0x01);
-    data.setUint16(9, _buttons & 0xffff, Endian.little);
+    data.setUint16(9, (_buttons | _latchedButtons) & 0xffff, Endian.little);
 
     // El giroscopio ya entrega un valor calibrado: NO aplicar _calAxis otra vez.
     data.setFloat32(11, _gyro ? _gyroSmoothed : _calAxis(_lx), Endian.little);
@@ -752,30 +769,26 @@ class _MandoHomeState extends State<MandoHome> {
                     Expanded(
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(
-                            child: _pedal('FRENO', Icons.south, Colors.red, 'rx'),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _pedal('GAS', Icons.north, Colors.green, 'ly'),
-                          ),
-                        ],
+                        children: _pedalCells(),
                       ),
                     ),
+                    if (_pedalLayout != PedalLayout.two) ...[
+                      const SizedBox(height: 8),
+                      _HoldButton(
+                        label: 'EMBRAGUE',
+                        icon: Icons.alt_route,
+                        color: Colors.purple,
+                        width: double.infinity,
+                        height: 40,
+                        fill: _ry,
+                        skin: _skin,
+                        onDown: () => _setAxis('ry', 1),
+                        onUp: () => _setAxis('ry', 0),
+                      ),
+                    ],
                     const SizedBox(height: 8),
-                    _HoldButton(
-                      label: 'EMBRAGUE',
-                      icon: Icons.alt_route,
-                      color: Colors.purple,
-                      width: double.infinity,
-                      height: 42,
-                      fill: _ry,
-                      skin: _skin,
-                      onDown: () => _setAxis('ry', 1),
-                      onUp: () => _setAxis('ry', 0),
-                    ),
-                    const SizedBox(height: 8),
+                    _dashboardRow(),
+                    const SizedBox(height: 6),
                     Wrap(
                       alignment: WrapAlignment.center,
                       spacing: 4,
@@ -843,18 +856,94 @@ class _MandoHomeState extends State<MandoHome> {
     );
   }
 
+  List<Widget> _pedalCells() {
+    final brake = Expanded(
+      child: _pedal('FRENO', Icons.south, Colors.red, 'rx'),
+    );
+    final gas = Expanded(
+      child: _pedal('GAS', Icons.north, Colors.green, 'ly'),
+    );
+    return _pedalLayout == PedalLayout.inverted
+        ? [gas, const SizedBox(width: 8), brake]
+        : [brake, const SizedBox(width: 8), gas];
+  }
+
+  void _toggleDash(int bit) {
+    setState(() => _latchedButtons ^= 1 << bit);
+    HapticFeedback.mediumImpact();
+  }
+
+  Widget _dashboardRow() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: [
+        _DashboardToggle(
+          label: 'IZQ',
+          icon: Icons.arrow_back,
+          bit: 9,
+          active: (_latchedButtons & (1 << 9)) != 0,
+          color: Colors.amber,
+          skin: _skin,
+          onTap: () => _toggleDash(9),
+        ),
+        _DashboardToggle(
+          label: 'DER',
+          icon: Icons.arrow_forward,
+          bit: 10,
+          active: (_latchedButtons & (1 << 10)) != 0,
+          color: Colors.amber,
+          skin: _skin,
+          onTap: () => _toggleDash(10),
+        ),
+        _DashboardToggle(
+          label: 'ALERTA',
+          icon: Icons.warning_amber,
+          bit: 11,
+          active: (_latchedButtons & (1 << 11)) != 0,
+          color: Colors.red,
+          skin: _skin,
+          onTap: () => _toggleDash(11),
+        ),
+        _DashboardToggle(
+          label: 'LUCES',
+          icon: Icons.lightbulb_outline,
+          bit: 12,
+          active: (_latchedButtons & (1 << 12)) != 0,
+          color: Colors.yellow,
+          skin: _skin,
+          onTap: () => _toggleDash(12),
+        ),
+        _DashboardToggle(
+          label: 'LIMPIA',
+          icon: Icons.water_drop,
+          bit: 13,
+          active: (_latchedButtons & (1 << 13)) != 0,
+          color: Colors.lightBlue,
+          skin: _skin,
+          onTap: () => _toggleDash(13),
+        ),
+        _HoldButton(
+          label: 'CLAXON',
+          icon: Icons.campaign,
+          color: Colors.grey,
+          width: 46,
+          height: 34,
+          skin: _skin,
+          onDown: () => _setButton(14, true),
+          onUp: () => _setButton(14, false),
+        ),
+      ],
+    );
+  }
+
   Widget _pedal(String label, IconData icon, Color color, String axis) {
-    return _HoldButton(
+    return _AnalogPedal(
       label: label,
       icon: icon,
       color: color,
-      width: double.infinity,
-      height: double.infinity,
-      fill: _axisValue(axis),
-      showScale: true,
       skin: _skin,
-      onDown: () => _setAxis(axis, 1),
-      onUp: () => _setAxis(axis, 0),
+      pressure: _axisValue(axis),
+      onPressure: (value) => _setAxis(axis, value),
     );
   }
 
@@ -961,6 +1050,8 @@ class _MandoHomeState extends State<MandoHome> {
                   'Plantilla', _template, _templateOptions, _applyTemplate),
               const SizedBox(height: 16),
               _buildSkinSelector(),
+              const SizedBox(height: 12),
+              _buildPedalLayoutSelector(),
               const SizedBox(height: 16),
               _buildGyroSettings(),
               const SizedBox(height: 16),
@@ -1037,6 +1128,44 @@ class _MandoHomeState extends State<MandoHome> {
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPedalLayoutSelector() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: const [
+                Icon(Icons.dashboard_customize, color: Color(0xFF00E5FF)),
+                SizedBox(width: 8),
+                Text('Disposición de pedales',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final entry in <PedalLayout, String>{
+                  PedalLayout.three: '3 pedales',
+                  PedalLayout.two: '2 pedales',
+                  PedalLayout.inverted: 'Invertidos',
+                }.entries)
+                  ChoiceChip(
+                    label: Text(entry.value),
+                    selected: _pedalLayout == entry.key,
+                    onSelected: (_) =>
+                        setState(() => _pedalLayout = entry.key),
+                  ),
+              ],
             ),
           ],
         ),
@@ -1539,6 +1668,228 @@ class _MandoHomeState extends State<MandoHome> {
         ),
       ),
     );
+  }
+}
+
+/// Botón del salpicadero con estado memorizado (toggle).
+class _DashboardToggle extends StatelessWidget {
+  const _DashboardToggle({
+    required this.label,
+    required this.icon,
+    required this.bit,
+    required this.active,
+    required this.color,
+    required this.skin,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final int bit;
+  final bool active;
+  final Color color;
+  final SkinId skin;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = skinOf(skin);
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        width: 46,
+        height: 34,
+        margin: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: active ? 0.85 : 0.18),
+          borderRadius: BorderRadius.circular(skin == SkinId.retro ? 4 : 10),
+          border: Border.all(
+            color: color.withValues(alpha: active ? 1 : 0.5),
+            width: active ? 2 : 1,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: active ? s.bgEdge : s.muted),
+            Text(
+              label,
+              style: TextStyle(
+                color: active ? s.bgEdge : s.muted,
+                fontFamily: s.fontFamily,
+                fontSize: 8,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Pedal analógico: la posición vertical del dedo define la presión 0..1.
+/// Al soltar, la presión vuelve a cero con una pequeña curva de retorno.
+class _AnalogPedal extends StatefulWidget {
+  const _AnalogPedal({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.skin,
+    required this.pressure,
+    required this.onPressure,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final SkinId skin;
+  final double pressure;
+  final ValueChanged<double> onPressure;
+
+  @override
+  State<_AnalogPedal> createState() => _AnalogPedalState();
+}
+
+class _AnalogPedalState extends State<_AnalogPedal> {
+  int? _pointer;
+  double _height = 1;
+  Timer? _releaseTimer;
+
+  void _apply(PointerEvent e) {
+    if (_height <= 0) return;
+    final p = (1 - e.localPosition.dy / _height).clamp(0.0, 1.0).toDouble();
+    widget.onPressure(p);
+  }
+
+  void _releasePedal() {
+    _releaseTimer?.cancel();
+    final start = widget.pressure;
+    if (start <= 0) return;
+    var step = 0;
+    _releaseTimer = Timer.periodic(const Duration(milliseconds: 30), (t) {
+      step++;
+      final p = start * (1 - step / 6);
+      widget.onPressure(p < 0 ? 0 : p);
+      if (step >= 6) t.cancel();
+    });
+  }
+
+  @override
+  void dispose() {
+    _releaseTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = skinOf(widget.skin);
+    final retro = widget.skin == SkinId.retro;
+    final arcade = widget.skin == SkinId.arcade;
+    final fill = widget.pressure.clamp(0.0, 1.0).toDouble();
+
+    return LayoutBuilder(builder: (context, constraints) {
+      _height = constraints.maxHeight == double.infinity ? 1 : constraints.maxHeight;
+      return Listener(
+        onPointerDown: (e) {
+          _releaseTimer?.cancel();
+          _pointer = e.pointer;
+          HapticFeedback.selectionClick();
+          _apply(e);
+        },
+        onPointerMove: (e) {
+          if (e.pointer == _pointer) _apply(e);
+        },
+        onPointerUp: (e) {
+          if (e.pointer == _pointer) {
+            _pointer = null;
+            _releasePedal();
+          }
+        },
+        onPointerCancel: (e) {
+          if (e.pointer == _pointer) {
+            _pointer = null;
+            _releasePedal();
+          }
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 60),
+          margin: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                widget.color.withValues(alpha: arcade ? 0.50 : 0.34),
+                widget.color.withValues(alpha: retro ? 0.10 : 0.14),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(retro ? 4 : arcade ? 24 : 16),
+            border: Border.all(
+              color: widget.color.withValues(alpha: retro ? 0.85 : 0.55),
+              width: arcade ? 3 : retro ? 1 : 2,
+            ),
+            boxShadow: retro
+                ? null
+                : [
+                    BoxShadow(
+                      color: widget.color.withValues(
+                          alpha: arcade ? 0.28 : 0.15),
+                      blurRadius: arcade ? 14 : 8,
+                    ),
+                  ],
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Positioned.fill(
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  heightFactor: fill,
+                  child: SizedBox.expand(
+                    child: ColoredBox(
+                      color: widget.color.withValues(alpha: 0.50),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _PedalScalePainter(skin: widget.skin),
+                ),
+              ),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(widget.icon, color: s.muted, size: arcade ? 26 : 22),
+                  const SizedBox(height: 2),
+                  Text(
+                    widget.label,
+                    style: TextStyle(
+                      color: s.muted,
+                      fontFamily: s.fontFamily,
+                      fontSize: arcade ? 13 : 11,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1.1,
+                    ),
+                  ),
+                  Text(
+                    '${(fill * 100).round()}%',
+                    style: TextStyle(
+                      color: s.accent,
+                      fontFamily: s.fontFamily,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    });
   }
 }
 
