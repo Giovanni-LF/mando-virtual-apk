@@ -1333,9 +1333,9 @@ class _MandoHomeState extends State<MandoHome> {
               height: 30,
               child: CustomPaint(
                 painter: _WheelPainter(
-                  value: 0.35,
+                  value: 0,
                   skin: preset.id,
-                  lock: 540,
+                  lock: 270,
                 ),
               ),
             ),
@@ -2610,15 +2610,15 @@ class _WheelPainter extends CustomPainter {
     }
 
     // Radios
+    // Dos brazos horizontales: en reposo el volante se lee siempre apaisado.
     final spokes = arcade
         ? [0.0, math.pi / 2, math.pi, 3 * math.pi / 2]
-        : retro
-            ? [0.0, math.pi]
-            : [0.0, math.pi, math.pi / 2];
+        : [0.0, math.pi];
     canvas.save();
     canvas.translate(center.dx, center.dy);
-    // Giro real del aro según el bloqueo configurado (900° => ±450°).
-    canvas.rotate(value * (lock / 2) * math.pi / 180);
+    // El dibujo se limita a ±135° para que los radios nunca queden verticales.
+    // Los grados reales según el bloqueo se muestran en el centro del volante.
+    canvas.rotate(value * math.pi * 0.75);
     final spoke = Paint()
       ..color = s.muted
       ..strokeWidth = radius * (arcade ? 0.08 : 0.06)
