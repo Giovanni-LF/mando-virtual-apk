@@ -190,6 +190,22 @@ En el perfil Volante: `lx` = volante, `ly` = acelerador, `rx` = freno, `ry` = em
 
 ---
 
+## Actualizaciones desde la app
+
+La app consulta `version.json` desde este repositorio al arrancar. Si hay una versión nueva muestra un banner con dos acciones:
+
+- **Ver descarga:** abre la página de releases con el canal nativo `openUrl`.
+- **Instalar:** descarga el APK desde `apk_url` y lanza el instalador del sistema con `FileProvider` (canal nativo `downloadAndInstall`). Necesita internet en el móvil y permiso de instalación.
+
+El workflow publica los APK en la release `v0.5.0` mediante `softprops/action-gh-release`, por lo que la URL de descarga es estable. Para publicar una versión nueva:
+
+1. Subir la versión en `pubspec.yaml` y en `version.json`.
+2. Alinear `VERSION` en `server/main.py`.
+3. Actualizar `tag_name` en `.github/workflows/build-apk.yml`.
+4. `git push`: se genera el APK, se publica la release y los clientes avisan solos.
+
+El panel `/admin` del PC usa el mismo `version.json` y muestra el comando `bash scripts/update.sh` para actualizar el servidor.
+
 ## Solución de problemas
 
 | Síntoma | Solución |

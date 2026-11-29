@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # necesario para git rev-list --count HEAD
 
       - name: Configurar Java 21
         uses: actions/setup-java@v5
@@ -149,6 +151,13 @@ jobs:
                                           dir.mkdirs()
                                           val apk = File(dir, "update.apk")
                                           apk.outputStream().use {{ out -> input.copyTo(out) }}
+                                          val expected = call.argument<String>("sha256")
+                                          if (!expected.isNullOrEmpty()) {{
+                                              val digest = java.security.MessageDigest.getInstance("SHA-256")
+                                                  .digest(apk.readBytes()).joinToString("") {{ "%02x".format(it) }}
+                                              if (!digest.equals(expected, ignoreCase = true))
+                                                  throw Exception("SHA-256 no coincide")
+                                          }}
                                           val uri = FileProvider.getUriForFile(
                                               this@MainActivity, "$packageName.fileprovider", apk)
                                           val intent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {{
@@ -181,6 +190,53 @@ jobs:
           grep -E 'REQUEST_INSTALL_PACKAGES|FileProvider' android/app/src/main/AndroidManifest.xml
           ls android/app/src/main/res/xml/file_paths.xml
 
+      - name: Calcular versión y configurar firma
+        id: version
+        run: |
+          VERSION_NAME=$(python3 -c "import json;print(json.load(open('version.json'))['version'])")
+          VERSION_CODE=$(git rev-list --count HEAD)
+          python3 - "$VERSION_NAME" "$VERSION_CODE" <<'PY'
+          import re, pathlib, sys
+          name, code = sys.argv[1], sys.argv[2]
+          p = pathlib.Path('pubspec.yaml'); s = p.read_text()
+          s = re.sub(r'^version: .*$', f'version: {name}+{code}', s, count=1, flags=re.M)
+          p.write_text(s)
+          print('version:', s.splitlines()[3])
+          PY
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION_NAME" >> "$GITHUB_OUTPUT"
+
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('android/app/build.gradle.kts'); s = p.read_text()
+          if 'signingConfigs' not in s:
+              signing = '''
+          signingConfigs {
+              create("release") {
+                  storeFile = file("upload-keystore.jks")
+                  storePassword = System.getenv("KEYSTORE_PASSWORD")
+                  keyAlias = System.getenv("KEY_ALIAS")
+                  keyPassword = System.getenv("KEY_PASSWORD")
+              }
+          }
+          '''
+              s = s.replace('buildTypes {', signing + '\n    buildTypes {', 1)
+          if 'signingConfig = signingConfigs.getByName("debug")' in s:
+              s = s.replace('signingConfig = signingConfigs.getByName("debug")',
+                            'signingConfig = signingConfigs.getByName("release")', 1)
+          else:
+              s = s.replace('release {', 'release {\n            signingConfig = signingConfigs.getByName("release")', 1)
+          p.write_text(s)
+          print('firma configurada')
+          PY
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
       - name: Quitar test autogenerado
         run: rm -rf test
 
@@ -200,14 +256,37 @@ jobs:
           path: build/app/outputs/flutter-apk/*.apk
           retention-days: 30
 
+      - name: Verificar firma y publicar hash
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+          APKSIGNER=$(find "$SDK/build-tools" -type f -name apksigner | sort | tail -1)
+          for apk in build/app/outputs/flutter-apk/*.apk; do
+            echo "== $apk =="
+            "$APKSIGNER" verify --print-certs "$apk" | grep -E 'Signer #1 certificate SHA-256' || true
+          done
+          HASH=$(sha256sum build/app/outputs/flutter-apk/app-arm64-v8a-release.apk | cut -d' ' -f1)
+          python3 - "$HASH" <<'PY'
+          import json, pathlib, sys
+          p = pathlib.Path('version.json'); d = json.loads(p.read_text())
+          d['sha256'] = sys.argv[1]
+          p.write_text(json.dumps(d, indent=2, ensure_ascii=False) + '\n')
+          print('sha256:', sys.argv[1])
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add version.json
+          git commit -m "chore: actualizar hash del APK [skip ci]" || echo "sin cambios que commitear"
+          git push || echo "push omitido"
+
       - name: Publicar release con los APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.5.0
-          name: Mando Virtual v0.5.0
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: Mando Virtual ${{ steps.version.outputs.version_name }}
           body: |
-            Actualizaciones desde la app, presets de juego, volante configurable hasta 900°,
-            pedales analógicos y panel de salpicadero.
+            Versión ${{ steps.version.outputs.version_name }} (versionCode ${{ steps.version.outputs.version_code }}).
+            Firmada con keystore fija. Incluye avisos de actualización, presets de juego,
+            volante configurable hasta 900°, pedales analógicos y panel de salpicadero.
           files: build/app/outputs/flutter-apk/*.apk
           fail_on_unmatched_files: false
         env:

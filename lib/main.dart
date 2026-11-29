@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-const String kAppVersion = '0.5.0';
+const String kAppVersion = '0.5.1';
 const String kUpdateUrl =
     'https://raw.githubusercontent.com/Giovanni-LF/mando-virtual-apk/main/version.json';
 const MethodChannel kUpdaterChannel = MethodChannel('mando_virtual/updater');
@@ -336,9 +336,10 @@ class _MandoHomeState extends State<MandoHome> {
     if (url.isEmpty) return;
     setState(() => _downloading = true);
     try {
+      final hash = (_updateInfo?['sha256'] ?? '').toString();
       final ok = await kUpdaterChannel.invokeMethod<bool>(
         'downloadAndInstall',
-        <String, dynamic>{'url': url},
+        <String, dynamic>{'url': url, 'sha256': hash},
       );
       if (mounted && ok == false) {
         _logLine('No se pudo iniciar la instalación');
